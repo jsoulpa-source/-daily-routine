@@ -1286,6 +1286,7 @@ body.no-scroll{overflow:hidden}
     <div class="field">
       <label for="fGroup">시간대</label>
       <select id="fGroup">
+        <option value="first">💊 먼저 챙길 것</option>
         <option value="morning">🌅 아침 루틴</option>
         <option value="afternoon">🌤️ 점심 후 루틴</option>
         <option value="evening">🌙 저녁 루틴</option>
@@ -1680,6 +1681,9 @@ const darken = (hex, amt) => {
    ============================================================ */
 const SEED = 5;
 const DEFAULTS = [
+  { id:'pill',    emoji:'💊', name:'약 먹기',          note:'매일 챙기기',             group:'first',     color:'#FF8C8C', period:{type:'daily'} },
+  { id:'pillThu', emoji:'💜', name:'목요일 약 먹기',    note:'매주 목요일',             group:'first',     color:'#9B7BE8', period:{type:'weekly', weekday:4} },
+  { id:'nail',    emoji:'🦶', name:'발톱 관리',        note:'이틀에 한 번',            group:'first',     color:'#D6A6F0', period:{type:'every2'} },
   { id:'english', emoji:'🗣️', name:'영어 공부',        note:'말해보카 15분',           group:'morning',   color:'#7C6CF5', period:{type:'daily'} },
   { id:'calf',    emoji:'🦵', name:'종아리 운동',      note:'카프 레이즈',             group:'morning',   color:'#9B8CFF', period:{type:'daily'} },
   { id:'rhythm',  emoji:'🎮', name:'리듬 게임',        note:'집중력 워밍업',           group:'morning',   color:'#B07CFF', period:{type:'daily'} },
@@ -1692,10 +1696,7 @@ const DEFAULTS = [
   { id:'bike',    emoji:'🚴', name:'자전거 인터벌 4분', note:'20초 전력 · 10초 회복',   group:'afternoon', color:'#7C8CF8', period:{type:'daily'}, timer:true },
   { id:'juice',   emoji:'🥤', name:'건강 주스 마시기',  note:'오후 2~3시',              group:'afternoon', color:'#FFB27A', period:{type:'daily'} },
   { id:'glow',    emoji:'✨', name:'피부 광내기',      note:'피부 관리 · 밤 세안 후',  group:'evening',   color:'#E0A62B', period:{type:'daily'} },
-  { id:'rap',     emoji:'🎤', name:'랩 연습',          note:'저녁 먹고 한 곡씩 리듬 타기', group:'evening', color:'#F5A623', period:{type:'daily'} },
-  { id:'pill',    emoji:'💊', name:'약 먹기',          note:'매일 챙기기',             group:'anytime',   color:'#FF8C8C', period:{type:'daily'} },
-  { id:'nail',    emoji:'🦶', name:'발톱 관리',        note:'이틀에 한 번',            group:'periodic',  color:'#D6A6F0', period:{type:'every2'} },
-  { id:'pillThu', emoji:'💜', name:'목요일 약 먹기',    note:'매주 목요일',             group:'periodic',  color:'#9B7BE8', period:{type:'weekly', weekday:4} }
+  { id:'rap',     emoji:'🎤', name:'랩 연습',          note:'저녁 먹고 한 곡씩 리듬 타기', group:'evening', color:'#F5A623', period:{type:'daily'} }
 ];
 
 const DDAY_DEFAULTS = [
@@ -1705,13 +1706,14 @@ const DDAY_DEFAULTS = [
 ];
 
 const GROUPS = [
+  { id:'first',     emoji:'💊', title:'먼저 챙길 것',   hint:'하루 시작 전에 먼저' },
   { id:'morning',   emoji:'🌅', title:'아침 루틴',     hint:'오전에 이 순서로' },
   { id:'afternoon', emoji:'🌤️', title:'점심 후 루틴', hint:'점심 먹고 나서' },
   { id:'evening',   emoji:'🌙', title:'저녁 루틴',     hint:'하루 마무리' },
   { id:'anytime',   emoji:'🎒', title:'챙길 것',       hint:'아무 때나 챙겨요' },
   { id:'periodic',  emoji:'🔄', title:'주기 루틴',     hint:'이틀·매주' }
 ];
-const GROUP_SHORT = { morning:'아침', afternoon:'점심 후', evening:'저녁', anytime:'챙길 것', periodic:'주기' };
+const GROUP_SHORT = { first:'먼저', morning:'아침', afternoon:'점심 후', evening:'저녁', anytime:'챙길 것', periodic:'주기' };
 
 const EMOJIS = ['🍗','🦵','🍫','💪','🦅','🎮','🚴','🗣️','💊','🦶','💜','😌','🧖','✨','🥤','🧘','🏃','🤸','🏋️','🧗','🚶','🌙','✍️','📚','🎵','🎤','💧','🥗','😴','🦷','🧴','☀️','🧠','🔥','⏱️','🎯','🩺'];
 
@@ -1787,6 +1789,27 @@ function upgrade(s) {
   return s;
 }
 
+/* 2026-12-05 — 약·발톱을 '먼저 챙길 것'으로 맨 위에 모은다 (한 번만 실행) */
+const FIRST_GROUP_IDS = ['pill', 'pillThu', 'nail'];
+const FIRST_GROUP_BACKUP_KEY = KEY + '-before-first-group';
+function migrateFirstGroup(s) {
+  if (s.groupMigFirst) return false;
+  /* 되돌릴 수 있게, 바꾸기 전 상태를 통째로 한 곳에 남겨 둔다 (체크 기록·디데이·체중까지 그대로) */
+  try {
+    if (!localStorage.getItem(FIRST_GROUP_BACKUP_KEY)) localStorage.setItem(FIRST_GROUP_BACKUP_KEY, JSON.stringify(s));
+  } catch (e) { /* 저장 공간이 없으면 백업만 건너뛰고 진행 */ }
+  const moved = [];
+  FIRST_GROUP_IDS.forEach(id => {
+    const r = s.routines.find(x => x.id === id);
+    if (r) moved.push(r);
+  });
+  const rest = s.routines.filter(r => moved.indexOf(r) === -1);
+  moved.forEach(r => { r.group = 'first'; });
+  s.routines = moved.concat(rest);
+  s.groupMigFirst = 1;
+  return true;
+}
+
 function load() {
   const raw = storeGet();
   if (!raw) return makeDefaults();
@@ -1826,7 +1849,9 @@ function load() {
       if (!d.start) d.start = todayKey();
       if (!d.color) d.color = PALETTE[i % PALETTE.length];
     });
-    return upgrade(s);
+    const up = upgrade(s);
+    if (migrateFirstGroup(up)) storeSet(JSON.stringify(up));
+    return up;
   } catch (e) { return makeDefaults(); }
 }
 
@@ -2784,7 +2809,7 @@ function renderHome() {
   }
   $('#weekStrip').innerHTML = strip.join('');
 
-  // 오늘 목록 — 아침 / 점심 후 / 저녁 / 챙길 것 / 주기 루틴
+  // 오늘 목록 — 먼저 챙길 것 / 아침 / 점심 후 / 저녁 / 챙길 것 / 주기 루틴
   // '한 것 접기'가 켜져 있으면 남은 루틴만 그룹에 남기고, 완료한 루틴은 아래 한 줄로 접어 모은다.
   const hideDone = !!state.hideDone;
   const chip = $('#foldDoneChip');
