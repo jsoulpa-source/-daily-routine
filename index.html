@@ -719,6 +719,25 @@ body.no-scroll{overflow:hidden}
   -webkit-mask-image:linear-gradient(90deg,rgba(0,0,0,0) 0%,#000 13%,#000 87%,rgba(0,0,0,0) 100%);
   mask-image:linear-gradient(90deg,rgba(0,0,0,0) 0%,#000 13%,#000 87%,rgba(0,0,0,0) 100%);
 }
+/* ===== 🩰 춤추는 이비 — 기본 화이트 SF 슈트일 때 전신 무대에 루프 영상 =====
+   · WebM(알파)은 진짜 투명 영상이라 연보라 스포트라이트·바닥 그림자가 그대로 비친다
+   · 알파 WebM 을 못 읽는 브라우저(Safari 등)는 MP4 로 대신 — 무대 위 조명이 조금 어두워진다
+   · 머리끝·발끝이 잘리지 않도록 object-fit: contain, 발끝을 무대 바닥에 붙인다 */
+.wstage__dance{
+  position:absolute;inset:0;z-index:2;display:block;width:100%;height:100%;
+  object-fit:contain;object-position:50% 100%;
+  background:transparent;pointer-events:none;border:0;
+  opacity:0;transition:opacity .34s ease;
+}
+.wstage__body.has-dance .wstage__dance{opacity:1}
+.wstage__body.has-dance #welcomeChar{opacity:0;transition:opacity .34s ease}
+/* 줌인하면 영상은 잠시 쉬고(정지 그림 얼굴로) — 예전처럼 얼굴을 또렷하게 */
+.welcome__stage.is-zoom .wstage__body.has-dance #welcomeChar{opacity:1}
+.welcome__stage.is-zoom .wstage__body.has-dance .wstage__dance{opacity:0}
+@media (prefers-reduced-motion: reduce){
+  .wstage__dance,.wstage__body.has-dance #welcomeChar{transition:none}
+}
+
 /* 우아한 아이돌 숨쉬기 + 아주 작은 좌우 흔들림 (발끝을 축으로) */
 @keyframes eveIdle{
   0%  {transform:scale(1) rotate(0deg)}
@@ -1390,6 +1409,8 @@ body.no-scroll{overflow:hidden}
       <div class="wmood" id="welcomeMood" data-mood="fired" aria-live="polite"><span class="wmood__txt" id="welcomeMoodTxt">✊ 파이팅!</span></div>
       <div class="wstage__body" id="welcomeBody">
         <img id="welcomeChar" alt="오늘의 모습으로 반갑게 인사하는 캐릭터" width="660" height="990" decoding="async">
+        <video id="welcomeDance" class="wstage__dance" muted loop playsinline preload="auto"
+               aria-hidden="true" tabindex="-1" disablepictureinpicture poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video>
       </div>
       <img id="welcomeZoomFace" alt="이비의 오늘 표정" width="320" height="400" decoding="async">
       <button class="wstage__pill" id="welcomeZoomToggle" type="button" aria-pressed="false">🎬 줌인</button>
@@ -1509,6 +1530,80 @@ function paintCelebFace() {
 }
 
 /* ============================================================
+   🩰 춤추는 이비 — 기본 화이트 SF 슈트일 때 전신 무대에 루프 영상
+   · 기본 착장일 때만 정지 그림 대신 춤추는 영상이 선다. 다른 옷은 그 옷 그림 그대로
+   · WebM(알파) 우선 → 무대 연보라 스포트라이트가 그대로 비친다. 못 읽으면 MP4 로
+   · 무대가 떠 있지 않거나 줌인 중에는 영상을 멈춘다 (배터리·발열 아결)
+   ============================================================ */
+const DANCE_SRC = {
+  webm: 'motion/ebi-loop.webm',        // 연호 스튜디오와 같은 알파 루프 영상 (무대가 비친다)
+  /* Safari 등 알파 WebM 을 못 읽는 브라우저용 — 같은 춤에 무대 배경(연보라)을 입혀 둔 판이라
+     밝은 무대 위에서도 어두운 사각형이 보이지 않는다 (motion/ebi-loop.mp4 는 스튜디오 원본) */
+  mp4: 'motion/ebi-loop-stage.mp4'
+};
+const DANCE_OUTFIT = 'basic';          // 화이트 SF 슈트
+function alphaVideoOK() {
+  /* Safari 는 VP9 알파를 검게 칠하므로 MP4 로 내린다 */
+  try {
+    if (/^((?!chrome|android|crios|edg|samsungbrowser).)*safari/i.test(navigator.userAgent)) return false;
+    const v = document.createElement('video');
+    return !!(v.canPlayType && v.canPlayType('video/webm; codecs="vp09.00.10.08"'));
+  } catch (e) { return false; }
+}
+function danceSrcNow() { return alphaVideoOK() ? DANCE_SRC.webm : DANCE_SRC.mp4; }
+function danceEl() { return $('#welcomeDance'); }
+function primeDance() {
+  const v = danceEl();
+  if (!v || v.getAttribute('src')) return false;
+  if (equippedId() !== DANCE_OUTFIT) return false;   // 다른 옷이면 영상을 받지도 않는다
+  v.addEventListener('error', function () {
+    /* 알파 WebM 이 재생되지 않으면 MP4 로 한 번만 바꿔 본다 */
+    if (v.dataset.fallback === '1') return;
+    if (!/\.webm(\?|$)/.test(v.getAttribute('src') || '')) return;
+    v.dataset.fallback = '1';
+    v.src = DANCE_SRC.mp4;
+    v.load();
+    const p = v.play(); if (p && p.catch) p.catch(() => {});
+  });
+  v.src = danceSrcNow();
+  return true;
+}
+function danceWanted() {
+  if (!state) return false;
+  if (equippedId() !== DANCE_OUTFIT) return false;          // 다른 옷은 그 옷 그림 그대로
+  const pop = $('#welcomePopup');
+  if (!pop || pop.hidden) return false;                     // 무대가 안 떠 있으면 영상도 쉰다
+  const stage = $('#welcomeStage');
+  if (stage && stage.classList.contains('is-compact')) return false;   // 옷장 보려고 접어 둔 무대
+  if (welcomeZoomed) return false;                          // 줌인 중엔 정지 그림 얼굴
+  if (document.hidden) return false;
+  try { if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return false; } catch (e) {}
+  return true;
+}
+function syncDance() {
+  const body = $('#welcomeBody');
+  const v = danceEl();
+  if (!body || !v) return false;
+  if (!danceWanted()) {
+    body.classList.remove('has-dance');
+    try { if (!v.paused) v.pause(); } catch (e) {}
+    return false;
+  }
+  if (!v.getAttribute('src')) primeDance();
+  body.classList.add('has-dance');
+  const p = v.play();
+  if (p && p.catch) p.catch(() => { body.classList.remove('has-dance'); v.pause(); });
+  return true;
+}
+
+document.addEventListener('visibilitychange', function () {
+  const v = danceEl();
+  if (!v) return;
+  if (document.hidden) { try { v.pause(); } catch (e) {} }
+  else if (danceWanted()) { const p = v.play(); if (p && p.catch) p.catch(() => {}); }
+});
+
+/* ============================================================
    😊 이비 표정 4종 — 오늘 남은 루틴 수에 따라 얼굴이 바뀐다
    · 10개 이상 = 파이팅 / 4~9 = 상큼 미소 / 1~3 = 윙크 / 0 = 환호
    ============================================================ */
@@ -1608,9 +1703,11 @@ function setWelcomeZoom(on, opt) {
     btn.textContent = welcomeZoomed ? '🔄 전신 보기' : '🎬 줌인';
     btn.setAttribute('aria-pressed', welcomeZoomed ? 'true' : 'false');
   }
+  syncDance();          // 🩰 줌인 중에는 춤 영상을 잠시 쉰다
 }
 function scheduleWelcomeZoom() {
   clearTimeout(welcomeZoomTimer);
+  if (danceWanted()) return;   // 🩰 춤추는 이비는 전신으로 계속 보여 준다 (원하면 직접 줌인)
   welcomeZoomTimer = setTimeout(() => {
     if ($('#welcomePopup').hidden) return;
     const card = $('#welcomePopup .welcome__card');
@@ -3561,9 +3658,11 @@ function openWelcome(force) {
   renderWardrobe();
   renderWelcomeFace();
   setWelcomeZoom(false, { instant: true });   // 열 때는 항상 전신부터
+  primeDance();                                // 🩰 춤 영상을 미리 받아 둔다
   const _st = $('#welcomeStage');
   if (_st) _st.classList.remove('is-compact');
   el.hidden = false;
+  syncDance();                                 // 🩰 무대가 보이면 춤 영상을 바로 재생
   const _wc = $('#welcomePopup .welcome__card');
   if (_wc) _wc.scrollTop = 0;   // 열 때는 항상 전신 캐릭터부터
   syncScrollLock();
@@ -3583,6 +3682,7 @@ function closeWelcome(greet) {
   clearTimeout(welcomeZoomTimer);
   disarmWelcomeVoiceTap();
   setWelcomeZoom(false, { instant: true });
+  syncDance();                                 // 🩰 무대가 사라지면 춤 영상도 멈춘다
   syncScrollLock();
   unlockAudio();
   if (greet) playWelcomeSound();
@@ -3643,6 +3743,7 @@ function renderWardrobe() {
     if (img.getAttribute('src') !== cur.src) img.src = cur.src;
     img.alt = cur.name + ' 차림으로 반갑게 인사하는 캐릭터';
   }
+  syncDance();          // 🩰 화이트 SF 슈트면 전신 무대에 춤추는 영상
 }
 function equipOutfit(id) {
   const o = outfitById(id);
@@ -3685,6 +3786,7 @@ function jumpToWardrobe() {
   setWelcomeZoom(false);
   const stage = $('#welcomeStage');
   if (stage) stage.classList.add('is-compact');   // 무대를 접어 옷장에 자리를 준다
+  syncDance();                                   // 🩰 접힌 무대에선 춤 영상을 잠시 멈춘다
   w.classList.remove('is-flash', 'is-open');
   void w.offsetWidth;
   w.classList.add('is-flash', 'is-open');
@@ -3705,6 +3807,7 @@ function jumpToWelcomeTop() {
   const st = $('#welcomeStage');
   if (st) st.classList.remove('is-compact');
   card.scrollTo({ top: 0, behavior: 'smooth' });
+  syncDance();                               // 🩰 무대가 다시 펼쳐지면 춤을 이어 간다
   const b = $('#welcomeStart');
   if (b) { try { b.focus({ preventScroll: true }); } catch (e) {} }
   Snd.tap(); haptic(5);
@@ -4754,6 +4857,7 @@ paintTopbarFace(false);
 renderWelcomeFace();
 paintCelebFace();
 renderAll();
+if (equippedId() === DANCE_OUTFIT) primeDance();   // 🩰 기본 착장이면 춤 영상을 미리 받아 둔다
 
 /* 밤 9시 넘어 앱을 열었는데 남은 루틴이 있으면, 귀여운 캐릭터가 살짝 인사해요 */
 setTimeout(() => checkEveningPopup(false), 900);
